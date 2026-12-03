@@ -5,6 +5,8 @@
 #include "../shared/MirvDeathMsgFilter.h"
 
 #include <cstddef>
+#include <cmath>
+#include <cstdlib>
 #include <Windows.h>
 #include "../shared/binutils.h"
 #include "../deps/release/Detours/src/detours.h"
@@ -33,6 +35,7 @@
 // credit https://github.com/danielkrupinski/Osiris
 
 void* g_CStylePropertyOpacity_vtable = 0;
+static void* g_uiScaleVtable = nullptr;
 
 typedef void(__fastcall *g_CPanelStyleSetStyleProperty_t)(void* This, void* property, bool transition);
 g_CPanelStyleSetStyleProperty_t g_CPanelStyleSetStyleProperty = nullptr;
@@ -122,6 +125,21 @@ struct CUIPanel {
 		return true;
 	}
 };
+
+// Panorama's ui-scale property participates in layout, including the size of
+// children. Applying it to a Label preserves the game's normal/highlight fonts.
+struct DeathNoticeUiScaleProperty {
+	void* vtable;
+	uint8_t symbol;
+	bool disallowTransition = false;
+	uint8_t padding[6] = {};
+	float x, y, z;
+
+	void apply(u_char* panel) {
+		g_CPanelStyleSetStyleProperty(panel + CS2::PanoramaUIPanel::panelStyle, this, false);
+	}
+};
+static_assert(offsetof(DeathNoticeUiScaleProperty, x) == 0x10);
 
 currentGameCamera g_CurrentGameCamera;
 
@@ -499,23 +517,56 @@ struct myPanoramaWrapper {
 		spawnTimeSymbol = makeSymbol(*pUIEngine, 0, "SpawnTime");
 	};
 
-	u_char* getDeathnotices(){
-		if (nullptr == pHudPanel){
-			advancedfx::Warning("pHudPanel is null\n");
-			return nullptr;
-		}
+	// The HUD is absent in the menu and is recreated on map/demo changes.
+	u_char* getDeathNoticePanel() {
+		if (!pHudPanel || !*pHudPanel) return nullptr;
+		return findChildInLayoutFile(reinterpret_cast<u_char**>(*pHudPanel)[1], "HudDeathNotice");
+	}
 
-		const auto hudPanel = ((u_char***)pHudPanel)[0][1];
-		if (!hudPanel) return nullptr;
-		const auto hudDeathNotice = findChildInLayoutFile(hudPanel, "HudDeathNotice");
-		if (!hudDeathNotice) return nullptr;
-		const auto visibleNotices = findChildInLayoutFile(hudDeathNotice, "VisibleNotices");
+	u_char* getDeathnotices(){
+		const auto visibleNotices = findChildInLayoutFile(getDeathNoticePanel(), "VisibleNotices");
 		if (!visibleNotices) return nullptr;
 
 		auto deathnotices = visibleNotices + CS2::PanoramaUIPanel::children;
 
 		return deathnotices;
 	};
+
+	float noticeScale = 1.0f;
+	float fontScale = 1.0f;
+
+	// Walk only the death notice subtree. This includes assist and squad-wipe
+	// labels, as well as pooled rows which CS2 may reuse after a reset.
+	void scaleNoticeLabels(u_char* parent, DeathNoticeUiScaleProperty& property) {
+		auto children = parent + CS2::PanoramaUIPanel::children;
+		auto panels = reinterpret_cast<u_char***>(children)[1];
+		for (int i = 0; i < *reinterpret_cast<int*>(children); ++i) {
+			auto panel = panels[i];
+			auto panel2D = *reinterpret_cast<CPanel2D**>(panel + 0x8);
+			const char* name = panel2D ? panel2D->getClassName() : nullptr;
+			if (name && 0 == strcmp(name, "Label")) property.apply(panel);
+			else scaleNoticeLabels(panel, property);
+		}
+	}
+
+	// Resolve live panels on demand instead of retaining pointers across demos.
+	void applyNoticeSizes(bool whole, bool text) {
+		if ((!whole && !text) || !g_uiScaleVtable || !g_CPanelStyleSetStyleProperty) return;
+		auto root = getDeathNoticePanel();
+		if (!root) return;
+		auto symbol = g_PanoramaStylePropertySymbols.findSymbol("ui-scale");
+		if (symbol == 0xff) return;
+		if (whole) {
+			if (auto visible = findChildInLayoutFile(root, "VisibleNotices")) {
+				DeathNoticeUiScaleProperty property{g_uiScaleVtable, symbol, false, {}, noticeScale, noticeScale, 1.0f};
+				property.apply(visible);
+			}
+		}
+		if (text) {
+			DeathNoticeUiScaleProperty property{g_uiScaleVtable, symbol, false, {}, fontScale, fontScale, 1.0f};
+			scaleNoticeLabels(root, property);
+		}
+	}
 
 	bool clearDeathnotices(){
 		initSymbols();
@@ -646,7 +697,7 @@ struct myPanoramaWrapper {
 
 		for (int i = 0; i < *(int*)children; ++i) {
 			const auto panel = ((u_char***)children)[1][i];
-			const auto panelFlags = (u_char)(panel + CS2::PanoramaUIPanel::panelFlags);
+			const auto panelFlags = *(panel + CS2::PanoramaUIPanel::panelFlags);
 			if ((panelFlags & CS2::PanoramaUIPanel::k_EPanelFlag_HasOwnLayoutFile) == 0) {
 				if (const auto found = findChildInLayoutFile(panel, idToFind)) {
 					return found;
@@ -1124,6 +1175,8 @@ void __fastcall handleDeathnotice(u_char* hudDeathNotice, SOURCESDK::CS2::IGameE
 	}
 
 	g_MirvDeathMsgGlobals.activeWrapper = nullptr;
+	// Rows can be allocated or recycled by the original death event handler.
+	g_myPanoramaWrapper.applyNoticeSizes(g_myPanoramaWrapper.noticeScale != 1.0f, g_myPanoramaWrapper.fontScale != 1.0f);
 };
 
 
@@ -1366,6 +1419,8 @@ LAB_1809a7de1
 };
 
 bool getPanoramaAddrs(HMODULE panoramaDll) {
+	// Optional: older game builds may lack the UI scale property.
+	g_uiScaleVtable = (void*)Afx::BinUtils::FindClassVtable(panoramaDll, ".?AVCStylePropertyUIScale@panorama@@", 0, 0);
 
 	// Refernces "CLayoutFile::LoadFromFile" string.
 	g_Org_Panorama_CLayoutFile_LoadFromFile = (Panorama_CLayoutFile_LoadFromFile_t)getAddress(panoramaDll,"48 89 5C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 8B EC 48 83 EC 60 48 8D 05 ?? ?? ?? ?? 48 C7 45 D0 ?? ?? 00 00 48"); // 48 C7 45 D0 xx xx = source line number
@@ -1772,6 +1827,37 @@ struct CS2_MirvDeathMsg : MirvDeathMsg {
 	};
 } g_MirvDeathMsg;
 
+// A factor of one restores native sizing. Keep both settings independent so
+// a config can change either before loading a demo or during playback.
+static bool deathNoticeSizeCommand(advancedfx::ICommandArgs* args, bool text) {
+	auto& setting = text ? g_myPanoramaWrapper.fontScale : g_myPanoramaWrapper.noticeScale;
+	if (args->ArgC() == 2) {
+		advancedfx::Message("%s %s <0.25..4|default> (current: %g)\n", args->ArgV(0), args->ArgV(1), setting);
+		return true;
+	}
+	float factor = 1.0f;
+	const char* value = args->ArgV(2);
+	if (_stricmp(value, "default") != 0) {
+		char* end;
+		factor = std::strtof(value, &end);
+		if (end == value || *end || !std::isfinite(factor) || factor < 0.25f || factor > 4.0f) {
+			advancedfx::Warning("Expected a scale from 0.25 to 4, or default.\n");
+			return true;
+		}
+	}
+	if (args->ArgC() != 3) {
+		advancedfx::Warning("Expected one scale factor or default.\n");
+		return true;
+	}
+	if (!g_uiScaleVtable || !g_CPanelStyleSetStyleProperty || g_PanoramaStylePropertySymbols.findSymbol("ui-scale") == 0xff) {
+		advancedfx::Warning("Death notice scaling is unavailable on this CS2 build.\n");
+		return true;
+	}
+	setting = factor;
+	g_myPanoramaWrapper.applyNoticeSizes(!text, text);
+	return true;
+}
+
 bool mirvDeathMsg_Console(advancedfx::ICommandArgs* args)
 {
 	const auto arg0 = args->ArgV(0);
@@ -1780,6 +1866,8 @@ bool mirvDeathMsg_Console(advancedfx::ICommandArgs* args)
 	if (2 <= argc)
 	{
 		const char * arg1 = args->ArgV(1);
+		if (0 == _stricmp("scale", arg1)) return deathNoticeSizeCommand(args, false);
+		if (0 == _stricmp("fontScale", arg1)) return deathNoticeSizeCommand(args, true);
 		if (0 == _stricmp("clear", arg1))
 		{
 			auto result = g_myPanoramaWrapper.clearDeathnotices();
@@ -1841,7 +1929,10 @@ bool mirvDeathMsg_Console(advancedfx::ICommandArgs* args)
 		"%s localPlayer [...] - Controls what is considered \"local\" player (and thus highlighted in death notices).\n"
 		"%s debug [...] - Enable / Disable debug spew upon death messages.\n"
 		"%s colors [...] - Controls colors of death messages.\n"
+		"%s scale [factor|default] - Scale the entire death notice.\n"
+		"%s fontScale [factor|default] - Scale death notice text relative to the notice.\n"
 		"%s help [...] - Print help.\n"
+		, arg0, arg0
 		, arg0
 		, arg0
 		, arg0
