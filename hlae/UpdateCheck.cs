@@ -51,11 +51,11 @@ namespace AfxGui
 
             m_Guids = new Guid[]{
                 // current GUID:
-                new Guid("b00c72de-3167-4f78-b697-96be8861fe25"),
+                new Guid("5cfc4b4a-dc9f-4edd-a514-923d0018c23a"),
                 // current roll-back GUID:
-                new Guid("71f9c901-acde-48ca-ae03-f65ac3dfadcf"),
+                new Guid("79daea2c-d0a5-497a-ab0f-4257fa720c31"),
                 // old GUID(s) to accept:
-                new Guid("27f9eb28-2443-493d-b934-d9e321bf9143")
+                new Guid("b00c72de-3167-4f78-b697-96be8861fe25")
             };
 
 	        m_Targets = new LinkedList<UpdateCheckNotificationTarget>();

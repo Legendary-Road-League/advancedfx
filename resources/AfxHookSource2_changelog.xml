@@ -6,6 +6,16 @@
 
 <release>
 <name>AfxHookSource2</name>
+<version>0.42.3</version>
+<time>2026-12-03T11:02Z</time>
+<changes>
+<change type="added">Added mirv_deathmsg scale for the entire kill feed and mirv_deathmsg fontScale for its text. Both accept a multiplier from 0.25 to 4, or default to restore the original size.</change>
+</changes>
+</release>
+
+
+<release>
+<name>AfxHookSource2</name>
 <version>0.42.2</version>
 <time>2026-11-24T03:00Z</time>
 <changes>

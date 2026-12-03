@@ -6,6 +6,16 @@
 
 <release>
 <name>HLAE</name>
+<version>2.193.3</version>
+<time>2026-12-03T11:02Z</time>
+<changes>
+<change type="updated">Included AfxHookSource2 0.42.3 (2026-12-03T11:02Z)</change>
+</changes>
+</release>
+
+
+<release>
+<name>HLAE</name>
 <version>2.193.2</version>
 <time>2026-11-24T03:00Z</time>
 <changes>
