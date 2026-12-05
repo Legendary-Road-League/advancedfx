@@ -39,7 +39,7 @@ namespace {
             }
         )";
         Microsoft::WRL::ComPtr<ID3DBlob> code;
-        code.Attach(CompileShader(shader, "ps_5_0", "smoketimer"));
+        code.Attach(CompileShader(shader, "ps_5_0", "mirv_smoketimer"));
         if (!code || FAILED(device->CreatePixelShader(code->GetBufferPointer(), code->GetBufferSize(),
                                                       nullptr, &pixelShader))) return;
         D3D11_BLEND_DESC blend{};

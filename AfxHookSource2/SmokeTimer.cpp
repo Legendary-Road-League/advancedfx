@@ -68,13 +68,13 @@ void Collect(const SOURCESDK::VMatrix &matrix, std::vector<Marker> &out) {
 }
 
 // Expose idempotent commands so a config or two key bindings can drive the overlay.
-CON_COMMAND(smoketimer, "Show smoke countdown pies in the roaming spectator camera.") {
+CON_COMMAND(mirv_smoketimer, "Show smoke countdown pies in the roaming spectator camera.") {
     if (args->ArgC() == 2 && !_stricmp(args->ArgV(1), "show")) enabled = true;
     else if (args->ArgC() == 2 && !_stricmp(args->ArgV(1), "off")) enabled = false;
     else if (args->ArgC() != 1) {
-        advancedfx::Warning("Usage: smoketimer show | off\n");
+        advancedfx::Warning("Usage: mirv_smoketimer show | off\n");
         return;
     }
-    advancedfx::Message("smoketimer %s (show | off)\n", enabled ? "show" : "off");
+    advancedfx::Message("mirv_smoketimer %s (show | off)\n", enabled ? "show" : "off");
 }
 }
