@@ -23,6 +23,7 @@
 #include "MirvFix.h"
 #include "MirvTime.h"
 #include "NadeCam.h"
+#include "SmokeTimer.h"
 
 #include "../deps/release/prop/AfxHookSource/SourceSdkShared.h"
 #include "../deps/release/prop/AfxHookSource/SourceInterfaces.h"
@@ -1494,6 +1495,7 @@ typedef void * (* CS2_Client_LevelInitPreEntity_t)(void* This, void * pUnk1, voi
 CS2_Client_LevelInitPreEntity_t old_CS2_Client_LevelInitPreEntity;
 void * new_CS2_Client_LevelInitPreEntity(void* This, void * pUnk1, void * pUnk2) {
 	NadeCam::Reset();
+	SmokeTimer::Reset();
 	resetDefaultCloudColors();
 	resetCachedMaterials();
 	ScenePicker_Stop(); // Entity handles are meaningless on a new level.

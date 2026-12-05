@@ -80,22 +80,15 @@ namespace {
         if (modeVar) ApplyMode(static_cast<Mode>(modeVar->m_Value.m_i32Value));
     }
 
-    // Resolve both parts of the handle so that reusing an entity slot cannot redirect a camera.
-    CEntityInstance *Resolve(SOURCESDK::CS2::CBaseHandle handle) {
-        if (!handle.IsValid() || !g_pEntityList || !*g_pEntityList || !g_GetEntityFromIndex) return nullptr;
-        auto entity = static_cast<CEntityInstance *>(g_GetEntityFromIndex(*g_pEntityList, handle.GetEntryIndex()));
-        return entity && entity->GetHandle() == handle ? entity : nullptr;
-    }
-
     // In-eye and chase modes have a selected player. Roaming and fixed cameras have no thrower.
     Observer ReadObserver() {
         auto controller = GetLocalPlayerController();
         if (!controller || !controller->IsPlayerController()) return {};
-        auto pawn = Resolve(controller->GetPlayerPawnHandle());
+        auto pawn = ResolveEntityHandle(controller->GetPlayerPawnHandle());
         if (!pawn) return {};
         Observer view{pawn->GetHandle(), {}, pawn->GetObserverMode()};
         if (view.mode == 2 || view.mode == 3) {
-            auto player = Resolve(pawn->GetObserverTarget());
+            auto player = ResolveEntityHandle(pawn->GetObserverTarget());
             if (player && player->IsPlayerPawn()) view.player = player->GetHandle();
         }
         return view;
@@ -104,10 +97,10 @@ namespace {
     // Start only after a throw is selected. Native spectator commands take effect on a later frame.
     void EnterFreeLook(const Observer &view) {
         if (fullFollow || !g_pEngineToClient || view.player != observedThrower) return;
-        auto player = Resolve(view.player);
+        auto player = ResolveEntityHandle(view.player);
         if (!player) return;
         const auto controller = player->GetPlayerControllerHandle();
-        if (!Resolve(controller)) return;
+        if (!ResolveEntityHandle(controller)) return;
         fullFollow = FullFollow{view, controller, Transition::Entering, GetTickCount64()};
         g_pEngineToClient->ExecuteClientCmd(0, "spec_mode 4", true);
     }
@@ -136,8 +129,8 @@ namespace {
             return;
         }
         std::string command = "spec_mode " + std::to_string(follow.original.mode);
-        auto controller = Resolve(follow.controller);
-        auto player = controller ? Resolve(controller->GetPlayerPawnHandle()) : nullptr;
+        auto controller = ResolveEntityHandle(follow.controller);
+        auto player = controller ? ResolveEntityHandle(controller->GetPlayerPawnHandle()) : nullptr;
         if (player && player->IsPlayerPawn() && player->GetPlayerControllerHandle() == follow.controller && player->GetHealth() > 0)
             command += ";spec_player " + std::to_string(follow.controller.GetEntryIndex());
         if (follow.state != Transition::Returning) follow.requested = now;
@@ -174,7 +167,7 @@ namespace {
                 if (follow.state == Transition::Entering) follow.state = Transition::Roaming;
                 // CS2 can discard a command during a seek. Retry briefly while we still own roaming.
                 if (follow.state == Transition::Returning) ReturnToPlayer();
-                return Resolve(player) ? player : Handle{};
+                return ResolveEntityHandle(player) ? player : Handle{};
             }
             if (view.mode == follow.original.mode && view.player == follow.original.player) {
                 if (follow.state == Transition::Entering && pendingCommand) return view.player;
@@ -233,7 +226,7 @@ namespace {
     // Select a moving projectile belonging to the same pawn at throw time and at render time.
     void SelectThrow(Handle observer, float now) {
         for (auto it = pending.begin(); it != pending.end();) {
-            auto entity = Resolve(it->projectile);
+            auto entity = ResolveEntityHandle(it->projectile);
             if (!entity || it->observer != observer || now < it->added || now - it->added > 0.55f || HasDetonated(entity)) {
                 it = pending.erase(it);
                 continue;
@@ -374,7 +367,7 @@ const Frame &CurrentFrame() {
     if (mode == Mode::Full) EnterFreeLook(view);
     lastTime = now;
     if (!impact) {
-        auto entity = Resolve(target);
+        auto entity = ResolveEntityHandle(target);
         if (!entity) { FinishShot(); return frame; }
         const auto point = Position(entity, now);
         if (!point) { FinishShot(); return frame; }

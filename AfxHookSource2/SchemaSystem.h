@@ -61,6 +61,8 @@ struct ClientDllOffsets_t {
 	} C_BaseGrenade;
 
 	struct C_SmokeGrenadeProjectile {
+		ptrdiff_t m_nSmokeEffectTickBegin = 0; // Server tick when the smoke bloomed.
+		ptrdiff_t m_vSmokeDetonationPos = 0; // World-space origin of the smoke volume.
 		ptrdiff_t m_bDidSmokeEffect = 0;
 		ptrdiff_t m_vSmokeColor = 0; // Vector
 	} C_SmokeGrenadeProjectile;

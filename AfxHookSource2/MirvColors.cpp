@@ -131,6 +131,11 @@ struct MirvColors {
 	} teamIdOverhead;
 } g_MirvColors;
 
+afxUtils::RGBA MirvColors_GetGlowColor(bool ct) {
+	const MyColor &color = ct ? g_MirvColors.glow.CTcolor : g_MirvColors.glow.Tcolor;
+	return color.use ? color.value : color.defaultValue;
+}
+
 void SetHudReticleWashColorT(uint32_t value);
 void SetHudReticleWashColorCT(uint32_t value);
 
@@ -161,41 +166,18 @@ g_Original_setGlowColor_t g_Original_setGlowColor = nullptr;
 
 void __fastcall new_setGlowColor(u_char* glowProperty, uint32_t color) {
 
-	// alpha is dynamic there
-	if (
-		(afxUtils::rgbaToHex(g_MirvColors.glow.Tcolor.defaultValue) & 0x00FFFFFF) == (color & 0x00FFFFFF)
-	)
-	{ 
-		// there is some weird issue when its 0
-		if (g_MirvColors.glow.Tcolor.use) {
-			if (g_MirvColors.glow.Tcolor.value.r == 0)
-				g_MirvColors.glow.Tcolor.value.r = 1;
-			if (g_MirvColors.glow.Tcolor.value.g == 0)
-				g_MirvColors.glow.Tcolor.value.g = 1;
-			if (g_MirvColors.glow.Tcolor.value.b == 0)
-				g_MirvColors.glow.Tcolor.value.b = 1;
-			if (g_MirvColors.glow.Tcolor.value.a == 0)
-				g_MirvColors.glow.Tcolor.value.a = 1;
-
-			color = afxUtils::rgbaToHex(g_MirvColors.glow.Tcolor.value); 
-		}
-	} 
-	else if (
-		(afxUtils::rgbaToHex(g_MirvColors.glow.CTcolor.defaultValue) & 0x00FFFFFF) == (color & 0x00FFFFFF)
-	) 
-	{ 
-		if (g_MirvColors.glow.CTcolor.use) {
-			if (g_MirvColors.glow.CTcolor.value.r == 0)
-				g_MirvColors.glow.CTcolor.value.r = 1;
-			if (g_MirvColors.glow.CTcolor.value.g == 0)
-				g_MirvColors.glow.CTcolor.value.g = 1;
-			if (g_MirvColors.glow.CTcolor.value.b == 0)
-				g_MirvColors.glow.CTcolor.value.b = 1;
-			if (g_MirvColors.glow.CTcolor.value.a == 0)
-				g_MirvColors.glow.CTcolor.value.a = 1;
-
-			color = afxUtils::rgbaToHex(g_MirvColors.glow.CTcolor.value); 
-		}
+	// CS2 supplies dynamic alpha. Its glow shader needs non-zero channels, while HUD colors
+	// should retain the exact RGBA entered in mirv_colors.
+	for (auto *team : {&g_MirvColors.glow.Tcolor, &g_MirvColors.glow.CTcolor}) {
+		if (!team->use || (afxUtils::rgbaToHex(team->defaultValue) & 0x00FFFFFF) != (color & 0x00FFFFFF))
+			continue;
+		auto glow = team->value;
+		if (!glow.r) glow.r = 1;
+		if (!glow.g) glow.g = 1;
+		if (!glow.b) glow.b = 1;
+		if (!glow.a) glow.a = 1;
+		color = afxUtils::rgbaToHex(glow);
+		break;
 	}
 
 	g_Original_setGlowColor(glowProperty, color);

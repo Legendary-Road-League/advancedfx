@@ -15,6 +15,8 @@ bool Hook_GetSplitScreenPlayer( void* pAddr);
 
 // Local controller used to distinguish live spectators from active players.
 class CEntityInstance *GetLocalPlayerController();
+// Resolve the serial as well as the slot, which may have been reused after a demo seek.
+class CEntityInstance *ResolveEntityHandle(SOURCESDK::CS2::CBaseHandle handle);
 
 class CAfxEntityInstanceRef;
 

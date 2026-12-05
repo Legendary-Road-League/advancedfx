@@ -89,6 +89,8 @@ void initSchemaSystemOffsets()
 	// These optional fields allow NadeCam to verify ownership and recognize smoke starting to bloom.
 	getOffset(&g_clientDllOffsets.C_BaseGrenade.m_hThrower, "client.dll", "C_BaseGrenade", "m_hThrower");
 	getOffset(&g_clientDllOffsets.C_SmokeGrenadeProjectile.m_bDidSmokeEffect, "client.dll", "C_SmokeGrenadeProjectile", "m_bDidSmokeEffect");
+	getOffset(&g_clientDllOffsets.C_SmokeGrenadeProjectile.m_nSmokeEffectTickBegin, "client.dll", "C_SmokeGrenadeProjectile", "m_nSmokeEffectTickBegin");
+	getOffset(&g_clientDllOffsets.C_SmokeGrenadeProjectile.m_vSmokeDetonationPos, "client.dll", "C_SmokeGrenadeProjectile", "m_vSmokeDetonationPos");
 
 	bOk = bOk && getOffset(&g_clientDllOffsets.C_CSGameRulesProxy.m_pGameRules, "client.dll", "C_CSGameRulesProxy", "m_pGameRules");
 	bOk = bOk && getOffset(&g_clientDllOffsets.C_CSGameRules.m_gamePhase, "client.dll", "C_CSGameRules", "m_gamePhase");

@@ -2,6 +2,7 @@
 
 #include <d3d11.h>
 #include "NadeCam.h"
+#include "SmokeTimer.h"
 
 #include <functional>
 #include <atomic>
@@ -64,11 +65,15 @@ public:
         NadeCam::Pass nadePass = NadeCam::Pass::Stream;
         uint64_t nadeShot = 0;
         bool nadeComposed = false;
+        std::vector<SmokeTimer::Marker> smokeTimers;
+        bool smokeDepthTested = false;
 
         void Finalize(){
             nadePass = NadeCam::Pass::Stream;
             nadeShot = 0;
             nadeComposed = false;
+            smokeTimers.clear();
+            smokeDepthTested = false;
             BeginReliable.Clear();
             AfterPostProcessing.Clear();
             BeforeUiTexture.Clear();

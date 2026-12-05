@@ -2,6 +2,7 @@
 
 #include "ClientEntitySystem.h"
 #include "NadeCam.h"
+#include "SmokeTimer.h"
 #include "DeathMsg.h"
 #include "WrpConsole.h"
 #include "Globals.h"
@@ -355,6 +356,7 @@ void* __fastcall New_OnAddEntity(void* This, CEntityInstance* pInstance, SOURCES
 
     void * result =  g_Org_OnAddEntity(This,pInstance,handle);
     NadeCam::OnAdd(pInstance, handle);
+    SmokeTimer::OnAdd(pInstance, handle);
 
     if(g_b_on_add_entity && pInstance) {
         auto pRef = CAfxEntityInstanceRef::Aquire(pInstance);
@@ -370,6 +372,7 @@ OnRemoveEntity_t g_Org_OnRemoveEntity = nullptr;
 
 void* __fastcall New_OnRemoveEntity(void* This, CEntityInstance* pInstance, SOURCESDK::uint32 handle) {
     NadeCam::OnRemove(handle);
+    SmokeTimer::OnRemove(handle);
 
     if(g_b_on_remove_entity && pInstance) {
         auto pRef = CAfxEntityInstanceRef::Aquire(pInstance);
@@ -731,6 +734,12 @@ ClientDll_GetSplitScreenPlayer_t g_ClientDll_GetSplitScreenPlayer = nullptr;
 // Query slot zero through the existing HLAE local-controller accessor.
 CEntityInstance *GetLocalPlayerController() {
     return g_ClientDll_GetSplitScreenPlayer ? g_ClientDll_GetSplitScreenPlayer(0) : nullptr;
+}
+
+CEntityInstance *ResolveEntityHandle(SOURCESDK::CS2::CBaseHandle handle) {
+    if (!handle.IsValid() || !g_pEntityList || !*g_pEntityList || !g_GetEntityFromIndex) return nullptr;
+    auto entity = static_cast<CEntityInstance *>(g_GetEntityFromIndex(*g_pEntityList, handle.GetEntryIndex()));
+    return entity && entity->GetHandle() == handle ? entity : nullptr;
 }
 
 bool Hook_GetSplitScreenPlayer( void* pAddr) {

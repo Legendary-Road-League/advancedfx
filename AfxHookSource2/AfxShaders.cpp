@@ -1,6 +1,7 @@
 #include "stdafx.h"
 
 #include "AfxShaders.h"
+#include "../shared/AfxConsole.h"
 
 #include "hlaeFolder.h"
 //#include "SourceInterfaces.h"
@@ -184,4 +185,22 @@ void * LoadFromAcsShaderFileInMemory(const wchar_t * fileName, int combo, size_t
 	if(so) free(so);
 	
 	return 0;
+}
+
+// Compile one shader entry point and report graphics-driver diagnostics.
+ID3DBlob* CompileShader(const char* source, const char* profile, const char* name) {
+	static HMODULE compiler = LoadLibraryW(L"d3dcompiler_47.dll");
+	static auto compile = compiler ? reinterpret_cast<decltype(&D3DCompile)>(GetProcAddress(compiler, "D3DCompile")) : nullptr;
+	if (nullptr == compile) return nullptr;
+	ID3DBlob* code = nullptr;
+	ID3DBlob* errors = nullptr;
+	HRESULT hr = compile(source, strlen(source), name, nullptr, nullptr, "main", profile, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors);
+	if (FAILED(hr) || nullptr == code) {
+		if (errors) advancedfx::Warning("%s: shader %s: %s\n", name, profile, (const char*)errors->GetBufferPointer());
+		if (errors) errors->Release();
+		if (code) code->Release();
+		return nullptr;
+	}
+	if (errors) errors->Release();
+	return code;
 }

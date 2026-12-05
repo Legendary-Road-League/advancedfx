@@ -287,6 +287,10 @@ target_sources(${PROJECT_NAME} PRIVATE
 	MirvTime.cpp
     NadeCam.cpp
     NadeCam.h
+    SmokeTimer.cpp
+    SmokeTimer.h
+    SmokeTimerDraw.cpp
+    SmokeTimerDraw.h
 	MirvTime.h
 
     ReplaceName.cpp

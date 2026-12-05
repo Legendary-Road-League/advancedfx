@@ -13,6 +13,7 @@
 #include "MirvTime.h"
 
 #include "RenderCommands.h"
+#include "SmokeTimerDraw.h"
 #include "StreamSettings.h"
 
 #include "../shared/AfxDetours.h"
@@ -60,6 +61,7 @@ extern advancedfx::CThreadPool * g_pThreadPool;
 extern advancedfx::CGrowingBufferPoolThreadSafe * g_pImageBufferPoolThreadSafe;
 
 extern SOURCESDK::CS2::ISource2EngineToClient * g_pEngineToClient;
+extern SOURCESDK::VMatrix g_WorldToScreenMatrix;
 extern SOURCESDK::CS2::ICvar * SOURCESDK::CS2::g_pCVar;
 
 extern void ExecuteClientCmd(const char * value);
@@ -153,9 +155,11 @@ public:
                 free(so);
             }
         }
+        SmokeTimerDraw::BeginDevice(m_pDevice, m_DeviceContext, m_VertexShader, m_RasterizerState);
     }
 
     void OnTargetEnd() {
+        SmokeTimerDraw::EndDevice();
         if (m_PixelShader) {
             m_PixelShader->Release();
             m_PixelShader = nullptr;
@@ -2021,6 +2025,17 @@ static bool NadeCamCanPresent() {
     return !pass || pass->nadePass != NadeCam::Pass::Inset;
 }
 
+// Both pre-HUD callbacks can run in the same pass. Consume the snapshot exactly once.
+static void DrawSmokeTimers(CRenderCommands::CRenderPassCommands &pass, ID3D11DeviceContext *context,
+                            ID3D11RenderTargetView *target) {
+    if (pass.smokeTimers.empty()) return;
+    const bool old = g_bInOwnDraw;
+    g_bInOwnDraw = true;
+    SmokeTimerDraw::Draw(context, target, pass.smokeTimers, pass.smokeDepthTested);
+    g_bInOwnDraw = old;
+    pass.smokeTimers.clear();
+}
+
 extern void ErrorBox(char const * messageText);
 
 /*
@@ -2344,6 +2359,10 @@ void STDMETHODCALLTYPE New_OMSetRenderTargets( ID3D11DeviceContext * This,
                 UINT numViewPorts = 1;
                 This->RSGetViewports(&numViewPorts, &g_ViewPort);
 
+                if (auto pass = g_RenderCommands.RenderThread_GetCommands()) {
+                    pass->smokeDepthTested = SmokeTimerDraw::TestVisibility(
+                        This, g_pCurrentDepthStencilView, g_ViewPort, pass->smokeTimers);
+                }
                 g_CampathDrawer.OnRenderThread_Draw(This, &g_ViewPort, g_pCurrentRenderTargetView, g_pCurrentDepthStencilView);
 
                 g_bInOwnDraw = false;
@@ -2542,6 +2561,7 @@ void OnBeforeUi(ID3D11DeviceContext * pDeviceContext) {
             ID3D11RenderTargetView* pRenderTargetViews[1] = {nullptr};
             pDeviceContext->OMGetRenderTargets(1, &pRenderTargetViews[0], nullptr);
             if (pRenderTargetViews[0]) {
+                DrawSmokeTimers(*pRenderPassCommands, pDeviceContext, pRenderTargetViews[0]);
                 ComposeNadeCam(*pRenderPassCommands, pDeviceContext, pRenderTargetViews[0]);
                 if(!pRenderPassCommands->BeforeUiTexture.Empty())
                 {
@@ -2581,6 +2601,7 @@ public:
                     if (pRenderTargetViews[0]) {
                         if(g_BeforeUiRT) g_BeforeUiRT->Release();
                         g_BeforeUiRT = pRenderTargetViews[0];
+                        DrawSmokeTimers(*pRenderPassCommands, pDeviceContext, g_BeforeUiRT);
                         ComposeNadeCam(*pRenderPassCommands, pDeviceContext, g_BeforeUiRT);
                     }
             }
@@ -6085,6 +6106,8 @@ void RenderSystemDX11_EngineThread_BeforeRender(NadeCam::Pass stage, uint64_t sh
     auto &pass = g_RenderCommands.EngineThread_GetCommands();
     pass.nadePass = stage;
     pass.nadeShot = shot;
+    if (stage == NadeCam::Pass::Observer)
+        SmokeTimer::Collect(g_WorldToScreenMatrix, pass.smokeTimers);
     g_RenderCommands.EngineThread_EndFrame();
     g_CampathDrawer.OnEngineThread_EndFrame();
 }

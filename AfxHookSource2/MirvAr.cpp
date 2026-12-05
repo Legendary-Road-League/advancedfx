@@ -11,7 +11,7 @@ extern advancedfx::CCommandLine* g_CommandLine;
 
 #include <Windows.h>
 #include <wincodec.h>
-#include <d3dcompiler.h>
+#include "AfxShaders.h"
 #include <SpoutDX.h>
 #include <fstream>
 #include <set>
@@ -205,37 +205,6 @@ void main()
 }
 )";
 
-typedef HRESULT(WINAPI* D3DCompile_t)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*, ID3DInclude*, LPCSTR, LPCSTR, UINT, UINT, ID3DBlob**, ID3DBlob**);
-
-// Resolve the Windows shader compiler once for this renderer.
-static D3DCompile_t GetD3DCompile() {
-	static D3DCompile_t fn = nullptr;
-	static bool tried = false;
-	if (!tried) {
-		tried = true;
-		HMODULE h = LoadLibraryW(L"d3dcompiler_47.dll");
-		if (h) fn = (D3DCompile_t)GetProcAddress(h, "D3DCompile");
-	}
-	return fn;
-}
-
-// Compile one shader entry point and report graphics-driver diagnostics.
-static ID3DBlob* CompileShader(const char* source, const char* profile) {
-	D3DCompile_t compile = GetD3DCompile();
-	if (nullptr == compile) return nullptr;
-	ID3DBlob* code = nullptr;
-	ID3DBlob* errors = nullptr;
-	HRESULT hr = compile(source, strlen(source), "mirv_ar", nullptr, nullptr, "main", profile, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &code, &errors);
-	if (FAILED(hr) || nullptr == code) {
-		if (errors) advancedfx::Warning("mirv_ar: shader %s: %s\n", profile, (const char*)errors->GetBufferPointer());
-		SafeRelease(errors);
-		SafeRelease(code);
-		return nullptr;
-	}
-	SafeRelease(errors);
-	return code;
-}
-
 struct ArVertex { float x, y, z, u, v; };
 
 // Create and cache the depth-tested quad pipeline for the current D3D11 device.
@@ -249,8 +218,8 @@ bool CMirvAr::EnsureDeviceObjects(ID3D11Device* device) {
 	if (m_ShadersTried) return false;
 	m_ShadersTried = true;
 
-	ID3DBlob* vs = CompileShader(c_ArVs, "vs_5_0");
-	ID3DBlob* ps = CompileShader(c_ArPs, "ps_5_0");
+	ID3DBlob* vs = CompileShader(c_ArVs, "vs_5_0", "mirv_ar");
+	ID3DBlob* ps = CompileShader(c_ArPs, "ps_5_0", "mirv_ar");
 	bool ok = vs && ps;
 	if (ok) ok = SUCCEEDED(device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &m_Vs));
 	if (ok) ok = SUCCEEDED(device->CreatePixelShader(ps->GetBufferPointer(), ps->GetBufferSize(), nullptr, &m_Ps));
@@ -553,7 +522,7 @@ bool CMirvAr::ReadDepth(ID3D11Device* device, ID3D11DeviceContext* ctx, ID3D11De
 		bool ms = desc.SampleDesc.Count > 1;
 		ID3D11ComputeShader*& cs = ms ? m_PickCsMs : m_PickCs;
 		if (nullptr == cs) {
-			ID3DBlob* code = CompileShader(ms ? c_PickCsMs : c_PickCs, "cs_5_0");
+			ID3DBlob* code = CompileShader(ms ? c_PickCsMs : c_PickCs, "cs_5_0", "mirv_ar");
 			if (code) device->CreateComputeShader(code->GetBufferPointer(), code->GetBufferSize(), nullptr, &cs);
 			SafeRelease(code);
 		}
